@@ -1,0 +1,90 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: network-manager
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/network_manager?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true}
+    username: ${SPRING_DATASOURCE_USERNAME:network_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:Network@123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    initialization-mode: always
+    platform: mysql
+    schema: classpath:schema.sql
+    data: classpath:data.sql
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQL8Dialect
+  
+  # Configuration pour la documentation Swagger/OpenAPI
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+
+# Configuration JWT
+jwt:
+  secret-key: ${JWT_SECRET:your-256-bit-secret-your-256-bit-secret-your-256-bit-secret}
+  expiration-in-ms: 86400000 # 24h en millisecondes
+  refresh-expiration-in-ms: 604800000 # 7j en millisecondes
+  websocket:
+    token-param: token
+    header: Authorization
+    prefix: Bearer
+    expiration: 3600000 # 1h en millisecondes pour les tokens WebSocket
+
+# Configuration MikroTik
+mikrotik:
+  host: ${MIKROTIK_HOST:192.168.88.1}
+  username: ${MIKROTIK_USERNAME:admin}
+  password: ${MIKROTIK_PASSWORD:}
+  use-ssl: ${MIKROTIK_USE_SSL:false}
+  timeout: ${MIKROTIK_TIMEOUT:5000}
+
+# Configuration du logging
+logging:
+  level:
+    root: INFO
+    com.network.manager: DEBUG
+  file:
+    name: logs/network-manager.log
+    max-size: 10MB
+    max-history: 7
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# Configuration CORS
+cors:
+  allowed-origins: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
+  allowed-methods: "GET, POST, PUT, DELETE, OPTIONS"
+  allowed-headers: "*"
+  allow-credentials: true
+  max-age: 3600
+
+# Configuration WebSocket
+websocket:
+  endpoint: /ws
+  app-destination-prefix: /app
+  topic-prefix: /topic
+  user-destination-prefix: /user
+  allowed-origins: "*"
+  
+# Configuration du broker de messages
+messaging:
+  broker:
+    enable: true
+    destination-prefix: /topic
+    application-destination-prefix: /app
+    user-destination-prefix: /user

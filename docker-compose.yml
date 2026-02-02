@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # Base de données MySQL
+  db:
+    image: mysql:8.0
+    container_name: network-manager-db
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: network_manager
+      MYSQL_USER: network_user
+      MYSQL_PASSWORD: Network@123
+      MYSQL_ROOT_PASSWORD: rootpassword
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    networks:
+      - network-manager-network
+    restart: unless-stopped
+
+  # Service de messagerie
+  messaging-service:
+    build: 
+      context: ./messaging-service
+      dockerfile: Dockerfile
+    container_name: messaging-service
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=mysql+mysqlconnector://network_user:Network%40123@db:3306/network_manager
+      - JWT_SECRET=your_jwt_secret_here
+      - MESSAGING_SERVICE_PORT=8000
+    depends_on:
+      - db
+    networks:
+      - network-manager-network
+    restart: unless-stopped
+
+  # Backend Spring Boot
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: network-manager-backend
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://db:3306/network_manager?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=network_user
+      - SPRING_DATASOURCE_PASSWORD=Network@123
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT=org.hibernate.dialect.MySQL8Dialect
+      - MESSAGING_SERVICE_URL=http://messaging-service:8000
+    depends_on:
+      - db
+      - messaging-service
+    networks:
+      - network-manager-network
+    restart: unless-stopped
+
+  # Frontend React
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: network-manager-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8080
+      - REACT_APP_MESSAGING_SOCKET_URL=ws://localhost:8000/ws
+    depends_on:
+      - backend
+    networks:
+      - network-manager-network
+    restart: unless-stopped
+
+networks:
+  network-manager-network:
+    driver: bridge
+
+volumes:
+  mysql_data:

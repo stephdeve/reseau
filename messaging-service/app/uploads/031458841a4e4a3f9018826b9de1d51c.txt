@@ -1,0 +1,241 @@
+Développement de la méthode updateButtonStates
+Voici le développement complet de la méthode updateButtonStates avec différentes logiques de validation :
+
+java
+private void updateButtonStates(Event event) {
+    if (event == null) {
+        editButton.setDisable(true);
+        deleteButton.setDisable(true);
+        return;
+    }
+    
+    // Vérifier si l'événement est passé
+    boolean isPastEvent = isEventPast(event);
+    
+    // Vérifier si l'événement a des participants
+    boolean hasParticipants = hasEventParticipants(event);
+    
+    // Vérifier si l'utilisateur a les permissions nécessaires
+    boolean canEdit = canUserEditEvent(event);
+    boolean canDelete = canUserDeleteEvent(event);
+    
+    // Désactiver l'édition pour les événements passés
+    editButton.setDisable(isPastEvent || !canEdit);
+    
+    // Désactiver la suppression pour les événements avec participants ou passés
+    deleteButton.setDisable(hasParticipants || isPastEvent || !canDelete);
+    
+    // Ajouter des tooltips explicatifs
+    setupButtonTooltips(event, isPastEvent, hasParticipants);
+    
+    // Changer le style visuel pour indiquer l'état
+    updateButtonStyles(event, isPastEvent, hasParticipants);
+}
+
+// ==================== MÉTHODES UTILITAIRES ====================
+
+private boolean isEventPast(Event event) {
+    try {
+        LocalDateTime eventDateTime = TimeUtil.parseIso(event.getEventDateIso());
+        return eventDateTime.isBefore(LocalDateTime.now());
+    } catch (Exception e) {
+        return false;
+    }
+}
+
+private boolean hasEventParticipants(Event event) {
+    try {
+        // Implémentation réelle qui vérifie dans la base de données
+        int participantCount = eventService.getParticipantCount(event.getEventId());
+        return participantCount > 0;
+    } catch (Exception e) {
+        // En cas d'erreur, supposons qu'il y a des participants pour la sécurité
+        return true;
+    }
+}
+
+private boolean canUserEditEvent(Event event) {
+    // Vérifier si l'utilisateur courant est l'organisateur de l'événement
+    return Session.get().getUserId() == event.getOrganizerId();
+}
+
+private boolean canUserDeleteEvent(Event event) {
+    // Vérifier les permissions de suppression (admin ou organisateur)
+    return Session.get().isAdmin() || Session.get().getUserId() == event.getOrganizerId();
+}
+
+private void setupButtonTooltips(Event event, boolean isPastEvent, boolean hasParticipants) {
+    // Tooltip pour le bouton Éditer
+    if (editButton.isDisabled()) {
+        String editTooltipText = buildEditTooltipText(event, isPastEvent);
+        Tooltip editTooltip = new Tooltip(editTooltipText);
+        editTooltip.getStyleClass().add("disabled-tooltip");
+        Tooltip.install(editButton, editTooltip);
+    } else {
+        Tooltip.uninstall(editButton, null);
+    }
+    
+    // Tooltip pour le bouton Supprimer
+    if (deleteButton.isDisabled()) {
+        String deleteTooltipText = buildDeleteTooltipText(event, isPastEvent, hasParticipants);
+        Tooltip deleteTooltip = new Tooltip(deleteTooltipText);
+        deleteTooltip.getStyleClass().add("disabled-tooltip");
+        Tooltip.install(deleteButton, deleteTooltip);
+    } else {
+        Tooltip.uninstall(deleteButton, null);
+    }
+}
+
+private String buildEditTooltipText(Event event, boolean isPastEvent) {
+    if (isPastEvent) {
+        return "Impossible de modifier un événement passé";
+    }
+    if (!canUserEditEvent(event)) {
+        return "Vous n'êtes pas l'organisateur de cet événement";
+    }
+    return "Modifier l'événement";
+}
+
+private String buildDeleteTooltipText(Event event, boolean isPastEvent, boolean hasParticipants) {
+    if (isPastEvent) {
+        return "Impossible de supprimer un événement passé";
+    }
+    if (hasParticipants) {
+        return "Impossible de supprimer: des participants sont déjà inscrits";
+    }
+    if (!canUserDeleteEvent(event)) {
+        return "Vous n'avez pas les permissions pour supprimer cet événement";
+    }
+    return "Supprimer l'événement";
+}
+
+private void updateButtonStyles(Event event, boolean isPastEvent, boolean hasParticipants) {
+    // Styles pour les boutons désactivés
+    if (editButton.isDisabled()) {
+        if (isPastEvent) {
+            editButton.getStyleClass().add("past-event-disabled");
+        } else {
+            editButton.getStyleClass().remove("past-event-disabled");
+        }
+    }
+    
+    if (deleteButton.isDisabled()) {
+        if (isPastEvent) {
+            deleteButton.getStyleClass().add("past-event-disabled");
+        } else if (hasParticipants) {
+            deleteButton.getStyleClass().add("has-participants-disabled");
+        } else {
+            deleteButton.getStyleClass().remove("past-event-disabled");
+            deleteButton.getStyleClass().remove("has-participants-disabled");
+        }
+    }
+}
+
+// ==================== VERSION AVEC SERVICE ====================
+
+// Alternative avec injection de service pour les tests
+private final EventService eventService;
+
+public ActionTableCell(EventService eventService) {
+    this.eventService = eventService;
+    setupButtons();
+    setupStyles();
+}
+
+private boolean hasEventParticipantsWithService(Event event) {
+    try {
+        return eventService.hasParticipants(event.getEventId());
+    } catch (Exception e) {
+        return true; // Par sécurité, on suppose qu'il y a des participants en cas d'erreur
+    }
+}
+
+// ==================== VERSION AVEC CACHE ====================
+
+// Pour optimiser les performances, on peut utiliser un cache
+private static final Map<Integer, Boolean> participantsCache = new ConcurrentHashMap<>();
+private static final Map<Integer, Boolean> pastEventCache = new ConcurrentHashMap<>();
+
+private boolean hasEventParticipantsCached(Event event) {
+    return participantsCache.computeIfAbsent(event.getEventId(), 
+        id -> hasEventParticipants(event));
+}
+
+private boolean isEventPastCached(Event event) {
+    return pastEventCache.computeIfAbsent(event.getEventId(), 
+        id -> isEventPast(event));
+}
+
+// Méthode pour vider le cache si nécessaire
+public static void clearCache() {
+    participantsCache.clear();
+    pastEventCache.clear();
+}
+
+// ==================== CSS COMPLÉMENTAIRE ====================
+
+/* Ajouter à votre fichier CSS */
+.disabled-tooltip {
+    -fx-background-color: rgba(231, 76, 60, 0.95);
+    -fx-text-fill: white;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.past-event-disabled {
+    -fx-background-color: #95a5a6 !important;
+    -fx-text-fill: #7f8c8d !important;
+}
+
+.has-participants-disabled {
+    -fx-background-color: #e67e22 !important;
+    -fx-text-fill: #ecf0f1 !important;
+}
+
+/* Styles pour les états avec opacité */
+.action-button:disabled {
+    -fx-opacity: 0.7;
+    -fx-cursor: not-allowed;
+}
+
+/* Indicateurs visuels supplémentaires */
+.action-button:disabled .graphic {
+    -fx-opacity: 0.5;
+}
+
+/* Animation pour les changements d'état */
+@keyframes state-change {
+    0% { -fx-scale-x: 1; -fx-scale-y: 1; }
+    50% { -fx-scale-x: 0.95; -fx-scale-y: 0.95; }
+    100% { -fx-scale-x: 1; -fx-scale-y: 1; }
+}
+
+.action-button:disabled {
+    -fx-animation: state-change 0.3s ease-in-out;
+}
+Implémentation du Service
+Si vous avez besoin d'implémenter les méthodes de service, voici un exemple :
+
+java
+// Dans EventService.java
+public int getParticipantCount(int eventId) throws SQLException {
+    String query = "SELECT COUNT(*) as participant_count FROM registrations WHERE event_id = ?";
+    try (Connection conn = Database.get();
+         PreparedStatement ps = conn.prepareStatement(query)) {
+        ps.setInt(1, eventId);
+        try (ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                return rs.getInt("participant_count");
+            }
+        }
+    }
+    return 0;
+}
+
+public boolean hasParticipants(int eventId) throws SQLException {
+    return getParticipantCount(eventId) > 0;
+}
+Utilisation dans le contrôleur
+Assurez-vous de passer les données nécessaires à la cellule :
+
+java
